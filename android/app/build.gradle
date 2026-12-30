@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'kr.usb.mwb'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'kr.usb.mwb'
+        minSdk 26
+        targetSdk 34
+        versionCode Integer.parseInt((project.findProperty('vc') ?: '1').toString())
+        versionName '1.0'
+    }
+    // 서명 키는 저장소에 두지 않는다 CI가 만들어 캐시에 보관하고 환경 변수로 넘긴다
+    def jks = System.getenv('MWB_JKS')
+    signingConfigs {
+        if (jks) {
+            create('mwb') {
+                storeFile file(jks)
+                storePassword System.getenv('MWB_PASS')
+                keyAlias 'mwb'
+                keyPassword System.getenv('MWB_PASS')
+            }
+        }
+    }
+    // 디버그 접속으로 보안 키를 꺼내지 못하게 막는다
+    buildTypes { debug { debuggable false; if (jks) signingConfig signingConfigs.mwb } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }

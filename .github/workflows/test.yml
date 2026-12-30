@@ -1,0 +1,96 @@
+name: test
+# 시험만 한다. 서명 키와 배포 토큰은 이 저장소에 두지 않는다. 배포는 비공개 저장소가 여기서 통과한 커밋만 가져가서 한다
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: '8.9'
+      - run: |  # 자동 업데이트를 시험할 세 버전과 시험용 공개 키
+          for v in 1 2 3; do gradle -q -p android assembleDebug -Pvc=$v && cp android/app/build/outputs/apk/debug/app-debug.apk $v.apk; done
+          cp 1.apk MouseWithoutBorders.apk
+          openssl genrsa 2048 2> /dev/null | openssl rsa -pubout -out update.pub
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: |
+            *.apk
+            update.pub
+          if-no-files-found: error
+          retention-days: 1
+  windows:
+    needs: apk
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - run: echo ${{ github.run_number }} > app.ver
+      - run: 'pip install --require-hashes --only-binary :all: -r requirements.lock'
+      - run: python test_clip.py
+      - run: foreach ($t in 'hub','update','secure','copy','link','key','host','bt') { python "test_$t.py"; if ($LASTEXITCODE) { $bad = 1 } }; exit $bad  # 파일 잠금처럼 윈도에서만 나는 고장을 잡는다
+        timeout-minutes: 5
+        env:
+          PYTHONUTF8: 1
+      - run: pyinstaller mwb.spec
+      - run: python test_exe.py  # 부품을 빼도 완성된 exe 가 그대로 도는지 본다
+        timeout-minutes: 5
+  phone:  # 진짜 안드로이드에서 자동 업데이트를 돌려 본다
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 31, 34]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - run: 'pip install -q --require-hashes --only-binary :all: -r requirements-linux.lock'
+      - name: 안드로이드를 켠다
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup  # 에뮬레이터가 요구하는 7GB 를 비운다
+          IMG="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          (yes || true) | sdkmanager --licenses > /dev/null
+          sdkmanager --install "$IMG" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n t -k "$IMG" --device pixel_4 --force
+          nohup emulator -avd t -memory 4096 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emu.log 2>&1 &
+          timeout 300 sh -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -30 emu.log; exit 1; }
+      - run: python test_android.py
+        timeout-minutes: 8

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mouse Without Borders</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f3f3;color:#1b1b1b;font:14px "Segoe UI","Malgun Gothic",system-ui,sans-serif}
+header{background:#0067c0;color:#fff;padding:14px 24px;font-size:18px;font-weight:600}
+main{max-width:820px;margin:0 auto;padding:20px}
+h2{font-size:14px;margin:22px 0 8px;font-weight:600}
+.card{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:16px}
+.grid{display:grid;gap:8px;justify-content:center}
+.cell{width:130px;min-height:120px;border:2px dashed #d8d8d8;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:6px}
+.cell.over{border-color:#0067c0;background:#eef6ff}
+.pc{width:130px;text-align:center;cursor:grab;user-select:none;opacity:.55}
+.pc.on{opacity:1}
+.pc.drag{opacity:.3}
+.mon{position:relative;height:78px;border:4px solid #333;border-radius:6px;background:#dfeaf6;margin-bottom:14px}
+.mon.tablet{height:92px;width:70px;margin:0 auto 14px;border-radius:10px;background:#e6f3e6}
+.mon:after{content:"";position:absolute;left:50%;bottom:-12px;width:36px;height:6px;margin-left:-18px;background:#333;border-radius:0 0 4px 4px}
+.mon.tablet:after{display:none}
+.pc.act .mon{border-color:#0067c0;box-shadow:0 0 0 3px #9cc9ef}
+.num{position:absolute;left:4px;top:2px;font-size:11px;color:#555}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#aaa;margin-right:5px}
+.on .dot{background:#2a9d4a}
+.name{font-weight:600;word-break:break-all}
+.hint{color:#666;font-size:12px;margin-top:10px;text-align:center}
+.key{display:flex;gap:8px;align-items:center}
+.key code{flex:1;background:#f3f3f3;padding:8px 10px;border-radius:4px;font:16px Consolas,monospace;letter-spacing:1px}
+button{background:#fff;border:1px solid #bbb;border-radius:4px;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover{background:#f0f0f0}
+label{display:flex;gap:10px;align-items:center;padding:7px 0}
+pre{background:#f3f3f3;padding:10px;border-radius:4px;margin:6px 0;overflow:auto;font:13px Consolas,monospace}
+.cp{display:flex;gap:8px;align-items:center;margin:6px 0}.cp span{width:80px;color:#555}.cp code{flex:1;background:#f3f3f3;padding:8px 10px;border-radius:4px;font:14px Consolas,monospace;overflow:auto;white-space:nowrap}
+.st{float:right;font-weight:400;font-size:13px}
+</style>
+</head>
+<body>
+<header>Mouse Without Borders <span class="st" id="st">연결 대기</span></header>
+<main>
+<h2>컴퓨터 배치</h2>
+<div class="card">
+  <div class="row" id="row"></div>
+  <div class="hint"><button id="more">칸 늘리기</button> <button id="less">줄이기</button><br>기기를 끌어 위아래 양옆 칸에 놓습니다 · 칸을 건너뛰어도 됩니다 · 두 번 누르면 그 기기로 전환합니다 · Ctrl+Alt+숫자로도 전환합니다</div>
+</div>
+<h2>보안 키</h2>
+<div class="card">
+  <div class="key"><code id="key"></code><button id="cp">복사</button><button id="gen">새 키 만들기</button></div>
+</div>
+<h2>다른 기기 연결</h2>
+<div class="card">
+  <div class="cp"><span>호스트 IP</span><code id="ip"></code><button data-c="ip">복사</button></div>
+  <div class="cp"><span>태블릿 주소</span><code id="turl"></code><button data-c="turl">복사</button></div>
+  <div class="cp"><span>컴퓨터 명령</span><code id="cmd"></code><button data-c="cmd">복사</button></div>
+</div>
+<h2>옵션</h2>
+<div class="card">
+  <label><input type="checkbox" data-k="clipboard">클립보드 공유</label>
+  <label><input type="checkbox" data-k="edge">화면 가장자리로 마우스를 옮겨 전환</label>
+  <label><input type="checkbox" data-k="wrap">왼쪽 끝과 오른쪽 끝을 이어 붙이기</label>
+  <label><input type="checkbox" data-k="sleep">폰이 나가면 공유 기기 재우기</label>
+  <label><input type="checkbox" data-k="wake">이 컴퓨터가 켜지면 공유 기기도 켜기</label>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let S=null,dragName=null,M=1;
+const ws=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/admin');
+const send=o=>ws.send(JSON.stringify(o));
+ws.onopen=()=>$('#st').textContent='연결됨';
+ws.onclose=()=>$('#st').textContent='끊김';
+ws.onmessage=e=>{S=JSON.parse(e.data);draw()};
+function draw(){
+  $('#key').textContent=S.key;
+  $('#ip').textContent=S.ip;$('#turl').textContent=(S.tls?'https':'http')+'://'+S.ip+':'+(S.tls||S.port)+'/tablet';
+  $('#cmd').textContent='python client.py --host '+S.ip+' --key '+S.key;
+  document.querySelectorAll('[data-k]').forEach(c=>c.checked=S.set[c.dataset.k]);
+  const names=Object.keys(S.pos),P=names.map(n=>S.pos[n]);
+  const x0=Math.min(...P.map(p=>p[0]))-M,x1=Math.max(...P.map(p=>p[0]))+M,y0=Math.min(...P.map(p=>p[1]))-M,y1=Math.max(...P.map(p=>p[1]))+M;
+  const g=$('#row');g.innerHTML='';g.className='grid';g.style.gridTemplateColumns='repeat('+(x1-x0+1)+',130px)';
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const c=document.createElement('div'),n=names.find(k=>S.pos[k][0]===x&&S.pos[k][1]===y);
+    c.className='cell';
+    c.ondragover=e=>{e.preventDefault();c.classList.add('over')};
+    c.ondragleave=()=>c.classList.remove('over');
+    c.ondrop=e=>{e.preventDefault();c.classList.remove('over');if(dragName)send({t:'pos',name:dragName,x,y})};
+    if(n){
+      const m=S.machines[n],d=document.createElement('div');
+      d.className='pc'+(m.online?' on':'')+(S.active===n?' act':'');
+      d.draggable=true;
+      d.innerHTML='<div class="mon '+(m.kind==='tablet'?'tablet':'')+'"><span class="num">'+(names.indexOf(n)+1)+'</span></div><div class="name"><span class="dot"></span></div>';
+      d.querySelector('.name').append(n+(n===S.host?' (이 컴퓨터)':'')+(m.bat?' '+m.bat[0]+'%'+(m.bat[1]?' 충전':''):''));
+      d.ondragstart=()=>{dragName=n;d.classList.add('drag')};
+      d.ondragend=()=>d.classList.remove('drag');
+      d.ondblclick=()=>send({t:'switch',name:n});
+      c.append(d);
+    }
+    g.append(c);
+  }
+}
+$('#more').onclick=()=>{M++;draw()};
+$('#less').onclick=()=>{M=Math.max(1,M-1);draw()};
+$('#gen').onclick=()=>confirm('모든 기기가 끊기고 새 키로 다시 연결해야 합니다')&&send({t:'genkey'});
+const copy=(t,b)=>navigator.clipboard.writeText(t).then(()=>{const o=b.textContent;b.textContent='복사됨';setTimeout(()=>b.textContent=o,1200)});
+$('#cp').onclick=e=>copy(S.key,e.target);
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>copy($('#'+b.dataset.c).textContent,b));
+document.querySelectorAll('[data-k]').forEach(c=>c.onchange=()=>send({t:'set',k:c.dataset.k,v:c.checked}));
+</script>
+</body>
+</html>
