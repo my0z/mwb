@@ -153,7 +153,8 @@ except AssertionError:
     print(before, procs(), [(f.name, f.stat().st_size) for d in (DIST, new.parent) for f in d.iterdir()], {k: server.read_json(cfg).get(k) for k in ("ver", "exe")}, flush=True)
     look(home)
     raise
-assert (DIST / exe).read_bytes().endswith(b"new") and not new.exists()
+assert (DIST / exe).read_bytes().endswith(b"new"), "새 파일이 아니다"
+assert not new.exists(), [f.name for f in DIST.iterdir()]
 until(lambda: any("SystemTrayIcon" in win32gui.GetClassName(h) for h in windows(exe)), "바꾼 뒤 트레이", 40)
 until(lambda: server.read_json(cfg).get("ver", 0) > 1, "바뀐 버전 저장", 10)
 print("켜진 채 바꾸기 됨", flush=True)

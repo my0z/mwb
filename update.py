@@ -118,7 +118,7 @@ def replace_and_restart(data, exe=None, stop=(), junk=()):
         raise
     for i, f in enumerate(junk):  # 이름이 다른 옛 파일과 받은 파일은 새 프로그램이 지우게 이름을 바꿔 둔다
         try:
-            f.rename(exe.with_name(f"{exe.name}.old{i}"))
+            f.replace(exe.with_name(f"{exe.name}.old{i}"))  # 지난번 것이 아직 안 지워졌으면 덮는다
         except OSError:
             pass  # 다른 드라이브에 있으면 그대로 둔다
     for pid in stop:  # 파일을 바꾸는 데 성공한 뒤에만 끝낸다
