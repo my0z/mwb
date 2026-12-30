@@ -24,16 +24,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.9'
-      - run: |  # 자동 업데이트를 시험할 세 버전과 시험용 공개 키
+      - run: |  # 자동 업데이트를 시험할 세 버전
           for v in 1 2 3; do gradle -q -p android assembleDebug -Pvc=$v && cp android/app/build/outputs/apk/debug/app-debug.apk $v.apk; done
           cp 1.apk MouseWithoutBorders.apk
-          openssl genrsa 2048 2> /dev/null | openssl rsa -pubout -out update.pub
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: |
-            *.apk
-            update.pub
+          path: '*.apk'
           if-no-files-found: error
           retention-days: 1
   windows:
