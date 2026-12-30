@@ -1,7 +1,9 @@
 name: test
 # 시험만 한다. 서명 키와 배포 토큰은 이 저장소에 두지 않는다. 배포는 비공개 저장소가 여기서 통과한 커밋만 가져가서 한다
 on:
-  workflow_dispatch:  # 수동으로만 돌린다
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
