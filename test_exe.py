@@ -128,13 +128,18 @@ stop(exe)
 # 옛 버전이 켜져 있을 때 다른 폴더의 새 파일을 켜면 옛것이 있던 자리에서 새것으로 바뀌어 뜬다
 home = launch(exe, {"mode": "host"}, {"key": KEY})
 cfg = pathlib.Path(home, ".mwb-launcher.json")
+until(lambda: server.read_json(cfg).get("exe"), "버전 저장", 10)  # 창이 뜬 뒤에 적으므로 먼저 고치면 덮인다
 cfg.write_text(json.dumps({**json.loads(cfg.read_text()), "ver": 1}))
 procs = lambda: {p.pid: pathlib.Path(p.info["exe"]) for p in psutil.process_iter(["exe"]) if p.info["exe"] and p.info["exe"].endswith(exe)}
 before = procs()
 new = folder() / got_exe
 new.write_bytes((DIST / exe).read_bytes() + b"new")
 start(new, home)
-until(lambda: (now := procs()) and not before.keys() & now.keys() and all(f.samefile(DIST / exe) for f in now.values()), "켜진 채 바꾸기", 40)
+try:
+    until(lambda: (now := procs()) and not before.keys() & now.keys() and all(f.samefile(DIST / exe) for f in now.values()), "켜진 채 바꾸기", 40)
+except AssertionError:
+    print(before, procs(), [(f.name, f.stat().st_size) for d in (DIST, new.parent) for f in d.iterdir()], {k: server.read_json(cfg).get(k) for k in ("ver", "exe")}, flush=True)
+    raise
 assert (DIST / exe).read_bytes().endswith(b"new") and not new.exists()
 until(lambda: any("SystemTrayIcon" in win32gui.GetClassName(h) for h in windows(exe)), "바꾼 뒤 트레이", 40)
 until(lambda: server.read_json(cfg).get("ver", 0) > 1, "바뀐 버전 저장", 10)
