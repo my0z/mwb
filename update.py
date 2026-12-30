@@ -1,4 +1,4 @@
-import base64, hashlib, json, os, pathlib, re, subprocess, sys, urllib.request
+import base64, ctypes, hashlib, json, os, pathlib, re, subprocess, sys, urllib.request
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -49,16 +49,28 @@ def fresh_env():
     return {**os.environ, "MWB_RESTART": "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"}
 
 
+def where(pid):
+    """그 프로그램 파일의 온전한 경로. psutil 은 드라이브 글자를 빼고 줄 때가 있어 윈도에 직접 묻는다"""
+    k, name, n = ctypes.windll.kernel32, ctypes.create_unicode_buffer(32768), ctypes.c_ulong(32768)
+    k.OpenProcess.restype = ctypes.c_void_p
+    if not (h := k.OpenProcess(0x1000, False, pid)):
+        return None
+    ok = k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, name, ctypes.byref(n))
+    k.CloseHandle(ctypes.c_void_p(h))
+    return name.value if ok else None
+
+
 def running():
     """이 사용자가 켜 둔 같은 종류(호스트용이나 연결용)의 다른 프로그램을 {번호: 파일} 로 준다"""
     import psutil
 
     me = psutil.Process()
-    kind = lambda f: "client" in pathlib.Path(f).name.lower()
+    kind = lambda f: "client" in f.lower()
     mine = {me.pid, me.ppid()}  # exe 하나가 껍데기와 본체 두 프로세스로 돈다
-    return {p.pid: p.info["exe"] for p in psutil.process_iter(["exe", "username"])
-            if p.pid not in mine and p.info["exe"] and p.info["username"] == me.username()
-            and re.fullmatch(r"(mousewithoutborders.*|mwb( \(\d+\))?)\.exe", pathlib.Path(p.info["exe"]).name.lower()) and kind(p.info["exe"]) == kind(sys.executable)}
+    old = {p.pid: where(p.pid) for p in psutil.process_iter(["name", "username"])
+           if p.pid not in mine and p.info["name"] and p.info["username"] == me.username()
+           and re.fullmatch(r"(mousewithoutborders.*|mwb( \(\d+\))?)\.exe", p.info["name"].lower()) and kind(p.info["name"]) == kind(pathlib.Path(sys.executable).name)}
+    return {pid: f for pid, f in old.items() if f}
 
 
 def spot(me, old, saved=""):

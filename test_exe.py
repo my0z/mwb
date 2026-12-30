@@ -64,7 +64,8 @@ def look(home):
             n = win32gui.SendMessage(h, 0x0E, 0, 0)
             b = ctypes.create_unicode_buffer(n + 1)
             win32gui.SendMessage(h, 0x0D, n + 1, ctypes.addressof(b))
-            print(name, win32gui.GetClassName(h), b.value, flush=True)
+            if b.value:
+                print(name, win32gui.GetClassName(h), b.value, flush=True)
     f = pathlib.Path(home, ".mwb-error.txt")
     print(f.read_text(encoding="utf-8") if f.exists() else "남긴 까닭 없음", flush=True)
 
