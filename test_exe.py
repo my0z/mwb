@@ -1,5 +1,5 @@
 """완성된 exe 두 개를 진짜 윈도에서 띄워 연결과 클립보드와 트레이와 끌어다 놓기가 되는지 본다 (빌드할 때 돈다)"""
-import argparse, asyncio, ctypes, hashlib, io, json, os, pathlib, subprocess, sys, tempfile, threading, time, urllib.request
+import argparse, asyncio, ctypes, hashlib, io, json, os, pathlib, re, subprocess, sys, tempfile, threading, time, urllib.request
 
 import psutil, win32gui, win32process
 from PIL import Image
@@ -11,6 +11,24 @@ KEY = "K" * 16
 getprop = ctypes.windll.user32.GetPropW
 getprop.argtypes, getprop.restype = [ctypes.c_void_p, ctypes.c_wchar_p], ctypes.c_void_p
 DIST = pathlib.Path("dist")
+
+
+def folder():
+    """tempfile.mkdtemp 의 폴더는 일반 권한으로 켠 exe 가 열지 못할 수 있어 보통 폴더를 만든다"""
+    p = pathlib.Path(tempfile.gettempdir(), "mwb-" + os.urandom(8).hex())
+    p.mkdir()
+    return p
+
+
+def start(path, home):
+    """빌드 기계는 모든 것을 관리자 권한으로 돌리므로 쓰는 사람처럼 일반 권한으로 켠다"""
+    a, level, tok = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.c_void_p(), ctypes.c_void_p()
+    if not a.SaferCreateLevel(2, 0x20000, 1, ctypes.byref(level), None) or not a.SaferComputeTokenFromLevel(level, None, ctypes.byref(tok), 0, None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    _, thread, pid, _ = win32process.CreateProcessAsUser(tok.value, str(path), None, None, None, False, 0x400, {**os.environ, "USERPROFILE": str(home)}, None, win32process.STARTUPINFO())
+    a.SaferCloseLevel(level)
+    ctypes.windll.kernel32.CloseHandle(tok)
+    return psutil.Process(pid)
 
 
 def until(f, what, t=40):
@@ -36,16 +54,17 @@ def windows(name):
 
 
 def launch(name, launcher, host=None, now=None):
-    home = tempfile.mkdtemp()
+    home = folder()
     pathlib.Path(home, ".mwb-launcher.json").write_text(json.dumps(launcher))
     if host:
         pathlib.Path(home, ".mwb.json").write_text(json.dumps(host))
     t = time.time()
-    subprocess.Popen([str(DIST / name)], env={**os.environ, "USERPROFILE": home})
+    start(DIST / name, home)
     name = now or name
     try:
         until(lambda: any("SystemTrayIcon" in win32gui.GetClassName(h) for h in windows(name)), f"{name} 트레이", 30)
     except AssertionError:
+        print([p.info for p in psutil.process_iter(["pid", "exe"]) if p.info["exe"] and re.search("mwb|mouse", p.info["exe"].lower())], flush=True)
         for h in windows(name):
             n = win32gui.SendMessage(h, 0x0E, 0, 0)  # 오류 창이면 안에 든 글까지 보여 준다
             b = ctypes.create_unicode_buffer(n + 1)
@@ -78,7 +97,7 @@ data, ver = update.latest(mine=0, name="client")
 assert data, f"업데이트 받기 {ver}"
 
 # 호스트 exe 에 소스 그대로의 클라이언트가 붙는다
-built, DIST = DIST, pathlib.Path(tempfile.mkdtemp())  # 배포할 파일은 건드리지 않는다
+built, DIST = DIST, folder()  # 배포할 파일은 건드리지 않는다
 got_exe, exe = "MouseWithoutBorders (1).exe", "mwb.exe"  # 어떤 이름으로 받아 켜도 mwb.exe 로 바뀐다
 data_exe = (built / "MouseWithoutBorders.exe").read_bytes()
 (DIST / got_exe).write_bytes(data_exe)
@@ -94,7 +113,7 @@ main = lambda: [h for h in windows(exe) if win32gui.GetWindowText(h) == "Mouse W
 for h in until(main, "호스트 창"):
     win32gui.PostMessage(h, 0x10, 0, 0)  # 닫으면 트레이로 숨는다
 until(lambda: not main(), "창 숨기기")
-p = subprocess.Popen([str(DIST / exe)], env={**os.environ, "USERPROFILE": home})  # 또 켜면 묻지 않고 숨은 창이 나온다
+p = start(DIST / exe, home)  # 또 켜면 묻지 않고 숨은 창이 나온다
 until(main, "켜져 있던 창 보이기")
 assert p.wait(20) == 0 and not any(win32gui.GetClassName(h) == "#32770" for h in windows(exe)), "확인 창이 떴다"
 real_copy("글 확인")
@@ -112,9 +131,9 @@ cfg = pathlib.Path(home, ".mwb-launcher.json")
 cfg.write_text(json.dumps({**json.loads(cfg.read_text()), "ver": 1}))
 procs = lambda: {p.pid: pathlib.Path(p.info["exe"]) for p in psutil.process_iter(["exe"]) if p.info["exe"] and p.info["exe"].endswith(exe)}
 before = procs()
-new = pathlib.Path(tempfile.mkdtemp(), got_exe)
+new = folder() / got_exe
 new.write_bytes((DIST / exe).read_bytes() + b"new")
-subprocess.Popen([str(new)], env={**os.environ, "USERPROFILE": home})
+start(new, home)
 until(lambda: (now := procs()) and not before.keys() & now.keys() and all(f.samefile(DIST / exe) for f in now.values()), "켜진 채 바꾸기", 40)
 assert (DIST / exe).read_bytes().endswith(b"new") and not new.exists()
 until(lambda: any("SystemTrayIcon" in win32gui.GetClassName(h) for h in windows(exe)), "바꾼 뒤 트레이", 40)
@@ -194,10 +213,10 @@ def hop(exe, what):
 
 # 클라이언트 exe 가 소스 그대로의 서버에 붙는다
 exe = "MouseWithoutBordersClient.exe"
-os.environ["USERPROFILE"] = tempfile.mkdtemp()
+os.environ["USERPROFILE"] = str(folder())
 hub, loop, _ = server.start(24800, "ci-host")
 hub.key, hub.host_cb = KEY, got.append
-DIST = pathlib.Path(tempfile.mkdtemp())  # 지금 배포된 것과 비교한다
+DIST = folder()  # 지금 배포된 것과 비교한다
 (DIST / exe).write_bytes(data)
 launch(exe, {"mode": "join", "ip": "127.0.0.1", "key": KEY})
 until(lambda: any(p.share for n, p in hub.peers.items() if n != "ci"), "배포된 클라이언트 연결")
