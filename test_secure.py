@@ -320,6 +320,13 @@ async def main():
             assert ws4.read(m.data)["t"] != "rekey"
         await rot
         hub.key = KEY
+        # 옛 키로 인사를 나누는 사이 키가 바뀌면 들이지 않는다
+        raw5 = await s.ws_connect(f"http://127.0.0.1:{a.port}/ws")
+        ws5 = await client.shake(raw5, a)
+        await hub.rotate_key("Other", [])
+        await ws5.send_json({"t": "hello", "name": "late", "kind": "pc", "w": 1, "h": 1})
+        assert (await raw5.receive(timeout=3)).type != aiohttp.WSMsgType.BINARY and "late" not in hub.peers
+        hub.key = KEY
         # 파일과 이미지
         p = pathlib.Path(tempfile.mkdtemp(), "한글 이름.bin")
         body = bytes(range(256)) * 10000

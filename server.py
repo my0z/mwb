@@ -347,6 +347,8 @@ def make_app(hub):
                 await out.send_json({"t": "deny", "why": "name"})
                 return ws
             ver = str(d.get("ver", 0))
+            if safe and key != hub.key:  # 인사를 나누는 사이 새 키로 바뀌었으면 옛 키로 들이지 않는다 join 까지 기다리는 곳이 없어야 한다
+                return ws
             peer = Peer(out, d.get("kind", "pc"), d.get("w", 0), d.get("h", 0), d.get("phone") is True, int(ver) if ver.isdecimal() else 0, safe, bound and d.get("fetch") is True, bound and d.get("files") is True, bound and d.get("share") is True, d.get("ko") is True)
             peer.ip = req.remote or ""
             mac = str(d.get("mac", "")).lower()
