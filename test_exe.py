@@ -11,6 +11,7 @@ KEY = "K" * 16
 getprop = ctypes.windll.user32.GetPropW
 getprop.argtypes, getprop.restype = [ctypes.c_void_p, ctypes.c_wchar_p], ctypes.c_void_p
 DIST = pathlib.Path("dist")
+got_exe = "MouseWithoutBorders (1).exe"
 
 
 def folder():
@@ -53,6 +54,21 @@ def windows(name):
     return out
 
 
+def look(home):
+    """실패했을 때 켜져 있는 프로그램과 창의 글과 프로그램이 남긴 까닭을 보여 준다"""
+    for p in psutil.process_iter(["pid", "exe", "username"]):
+        if p.info["exe"] and re.search("mwb|mouse", p.info["exe"].lower()):
+            print(p.info, flush=True)
+    for name in {got_exe, "mwb.exe", "MouseWithoutBordersClient.exe"}:
+        for h in windows(name):
+            n = win32gui.SendMessage(h, 0x0E, 0, 0)
+            b = ctypes.create_unicode_buffer(n + 1)
+            win32gui.SendMessage(h, 0x0D, n + 1, ctypes.addressof(b))
+            print(name, win32gui.GetClassName(h), b.value, flush=True)
+    f = pathlib.Path(home, ".mwb-error.txt")
+    print(f.read_text(encoding="utf-8") if f.exists() else "남긴 까닭 없음", flush=True)
+
+
 def launch(name, launcher, host=None, now=None):
     home = folder()
     pathlib.Path(home, ".mwb-launcher.json").write_text(json.dumps(launcher))
@@ -64,12 +80,7 @@ def launch(name, launcher, host=None, now=None):
     try:
         until(lambda: any("SystemTrayIcon" in win32gui.GetClassName(h) for h in windows(name)), f"{name} 트레이", 30)
     except AssertionError:
-        print([p.info for p in psutil.process_iter(["pid", "exe"]) if p.info["exe"] and re.search("mwb|mouse", p.info["exe"].lower())], flush=True)
-        for h in windows(name):
-            n = win32gui.SendMessage(h, 0x0E, 0, 0)  # 오류 창이면 안에 든 글까지 보여 준다
-            b = ctypes.create_unicode_buffer(n + 1)
-            win32gui.SendMessage(h, 0x0D, n + 1, ctypes.addressof(b))
-            print(win32gui.GetClassName(h), b.value, flush=True)
+        look(home)
         raise
     print(name, f"{(DIST / name).stat().st_size / 1e6:.1f}MB", f"켜지는 데 {time.time() - t:.1f}초")
     until(lambda: any(getprop(h, "OleDropTargetInterface") for h in windows(name)), f"{name} 끌어다 놓기", 10)
@@ -98,7 +109,7 @@ assert data, f"업데이트 받기 {ver}"
 
 # 호스트 exe 에 소스 그대로의 클라이언트가 붙는다
 built, DIST = DIST, folder()  # 배포할 파일은 건드리지 않는다
-got_exe, exe = "MouseWithoutBorders (1).exe", "mwb.exe"  # 어떤 이름으로 받아 켜도 mwb.exe 로 바뀐다
+exe = "mwb.exe"  # 어떤 이름으로 받아 켜도 mwb.exe 로 바뀐다
 data_exe = (built / "MouseWithoutBorders.exe").read_bytes()
 (DIST / got_exe).write_bytes(data_exe)
 (DIST / exe).write_bytes(b"old")
@@ -139,6 +150,7 @@ try:
     until(lambda: (now := procs()) and not before.keys() & now.keys() and all(f.samefile(DIST / exe) for f in now.values()), "켜진 채 바꾸기", 40)
 except AssertionError:
     print(before, procs(), [(f.name, f.stat().st_size) for d in (DIST, new.parent) for f in d.iterdir()], {k: server.read_json(cfg).get(k) for k in ("ver", "exe")}, flush=True)
+    look(home)
     raise
 assert (DIST / exe).read_bytes().endswith(b"new") and not new.exists()
 until(lambda: any("SystemTrayIcon" in win32gui.GetClassName(h) for h in windows(exe)), "바꾼 뒤 트레이", 40)

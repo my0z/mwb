@@ -1,5 +1,5 @@
 """더블클릭용 창. 호스트로 시작하거나 호스트에 연결한다."""
-import argparse, asyncio, ctypes, ctypes.wintypes, os, pathlib, queue, re, socket, subprocess, sys, threading, time, tkinter as tk, urllib.request
+import argparse, asyncio, ctypes, ctypes.wintypes, os, pathlib, queue, re, socket, subprocess, sys, threading, time, tkinter as tk, traceback, urllib.request
 from tkinter import filedialog, messagebox, ttk
 
 import client, server, update
@@ -14,6 +14,16 @@ if "--restart" in sys.argv:  # 관리자 권한으로 다시 켤 때는 환경 �
     sys.argv.remove("--restart")
     os.environ["MWB_RESTART"] = "1"
 SHOW = "Local\\MouseWithoutBordersShow"
+
+
+def why():
+    """파일을 바꾸지 못한 까닭을 홈 폴더의 .mwb-error.txt 에 남긴다"""
+    try:
+        CFG.with_name(".mwb-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+    except OSError:
+        pass
+
+
 direct = getattr(sys, "frozen", False) and "--minimized" not in sys.argv and not os.environ.get("MWB_RESTART")  # 사람이 직접 켰다
 move = direct and not admin()  # 관리자 권한일 때는 누구나 고칠 수 있는 설정의 경로에 파일을 쓰거나 실행하지 않는다
 if sys.platform == "win32":
@@ -30,7 +40,7 @@ if sys.platform == "win32":
             try:
                 update.take_over()  # 더 새 파일을 켰으면 켜져 있는 옛 프로그램을 바꾼다
             except Exception:
-                pass  # 못 바꾸면 켜져 있는 것을 그대로 쓴다
+                why()  # 못 바꾸면 켜져 있는 것을 그대로 쓴다
         if direct:  # 묻지 않고 켜져 있는 프로그램의 창을 보여 준다
             ctypes.windll.user32.AllowSetForegroundWindow(-1)
             ctypes.windll.kernel32.SetEvent(ctypes.windll.kernel32.OpenEventW(2, False, SHOW))
@@ -40,7 +50,7 @@ if sys.platform == "win32":
         try:
             update.take_over(cfg.get("exe", ""))  # 어떤 이름으로 받아 켜도 늘 같은 자리의 mwb.exe 로 쓴다
         except Exception:
-            pass  # 쓸 수 없는 폴더면 받은 파일 그대로 돈다
+            why()  # 쓸 수 없는 폴더면 받은 파일 그대로 돈다
 try:
     from tkinterdnd2 import TkinterDnD, DND_FILES  # 파일 끌어다 놓기 없으면 버튼만 쓴다
     root = TkinterDnD.Tk()
