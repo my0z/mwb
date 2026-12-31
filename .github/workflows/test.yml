@@ -56,6 +56,33 @@ jobs:
       - run: pyinstaller mwb.spec
       - run: python test_exe.py  # 부품을 빼도 완성된 exe 가 그대로 도는지 본다
         timeout-minutes: 5
+  pc:  # PC 에서 한 줄로 만들어 바꾸는 명령을 그대로 돌려 본다
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      MWB_REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($n) {
+            Start-Sleep 12
+            $p = @(Get-Process | Where-Object Path -eq $n)
+            $c = Get-Content "$HOME\.mwb-launcher.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+            "$n $($p.Count) $($c.ver) $($c.exe) $((Get-Item $n).Length / 1MB) MB"
+            if (!$p -or $c.exe -ne $n -or !$c.ver -or (Test-Path "$env:TEMP\mwb-pc")) { throw '바뀌지 않았다' }
+            $p.Id
+          }
+          $go = { Get-Content pc.ps1 -Raw -Encoding UTF8 | Invoke-Expression }
+          New-Item "$HOME\Downloads" -ItemType Directory -Force | Out-Null
+          Measure-Command { & $go | Out-Host } | ForEach-Object { "처음 $($_.TotalSeconds) 초" }
+          $a = Check "$HOME\Downloads\mwb.exe"; $a
+          & $go | Out-Host  # 켜져 있는 것을 바꾼다
+          $b = Check "$HOME\Downloads\mwb.exe"; $b
+          if ($a[1..9] | Where-Object { $b[1..9] -contains $_ }) { throw '옛 프로그램이 남아 있다' }
   phone:  # 진짜 안드로이드에서 자동 업데이트를 돌려 본다
     needs: apk
     runs-on: ubuntu-latest
