@@ -3,24 +3,37 @@
   $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
   $d = "$env:TEMP\mwb-pc"; $ref = if ($env:MWB_REF) { $env:MWB_REF } else { 'refs/heads/main' }
   function Ok($t) { if ($LASTEXITCODE) { throw $t } }
-  function Get-File($u, $f) { Invoke-WebRequest $u -OutFile $f -UseBasicParsing -UserAgent MouseWithoutBorders }
+  # 윈도의 보안 연결이 어떤 서버와 맞지 않는 PC 가 있어 그때는 파이썬으로 받는다. 파이썬이 아직 없으면 curl 로 받는다
+  function Get-File($u, $f) {
+    try { Invoke-WebRequest $u -OutFile $f -UseBasicParsing -UserAgent MouseWithoutBorders }
+    catch {
+      $why = "$(([uri]$u).Host) 에서 받지 못했습니다 $_"
+      if (Test-Path "$d\v\Scripts\python.exe") {
+        & "$d\v\Scripts\python.exe" -c "import sys,urllib.request as r;open(sys.argv[2],'wb').write(r.urlopen(r.Request(sys.argv[1],headers={'User-Agent':'MouseWithoutBorders'}),timeout=300).read())" $u $f
+      } else { curl.exe -fsSL --retry 2 -o $f $u }
+      Ok $why
+    }
+  }
   if (Test-Path $d) { Remove-Item $d -Recurse -Force }
   New-Item $d -ItemType Directory | Out-Null
   try {
     if ((Get-PSDrive $env:SystemDrive[0]).Free -lt 1.5GB) { throw '디스크를 1.5GB 넘게 비우고 다시 실행하세요' }
-    '1/4 코드를 받는 중'
-    Get-File "https://codeload.github.com/my0z/mwb/zip/$ref" "$d\src.zip"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    '1/4 파이썬과 코드를 받는 중'
     Get-File 'https://files.pythonhosted.org/packages/bf/58/06a44d31faa6c149eb8ff52b5f8788a1a7ab49a99600d648c49c96d0f53d/uv-0.14.0-py3-none-win_amd64.whl' "$d\uv.zip"
     if ((Get-FileHash "$d\uv.zip").Hash -ne 'bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3') { throw '받은 설치 도구가 맞지 않습니다' }
-    Expand-Archive "$d\src.zip" "$d\src"; Expand-Archive "$d\uv.zip" "$d\uv"
-    $src = (Get-ChildItem "$d\src" -Directory)[0].FullName
+    Expand-Archive "$d\uv.zip" "$d\uv"
     $uv = (Get-ChildItem "$d\uv" -Recurse -Filter uv.exe)[0].FullName
-    # 버전은 배포된 것과 같게 둔다. 더 크면 공유 기기들이 없는 새 버전을 찾고 다음 배포도 받지 못한다
-    (Invoke-RestMethod 'https://usb.kr/mwb/ver' -UserAgent MouseWithoutBorders).ver | Set-Content "$src\app.ver" -Encoding Ascii
-    Get-File 'https://usb.kr/mwb/apk' "$src\MouseWithoutBorders.apk"
-    '2/4 파이썬과 부품을 받는 중'
     $env:UV_CACHE_DIR = "$d\cache"; $env:UV_PYTHON_INSTALL_DIR = "$d\py"; $env:UV_PYTHON_INSTALL_REGISTRY = '0'; $env:UV_PYTHON_INSTALL_BIN = '0'
     & $uv venv -q --no-config --managed-python --python 3.12 "$d\v"; Ok '파이썬을 받지 못했습니다'
+    Get-File "https://codeload.github.com/my0z/mwb/zip/$ref" "$d\src.zip"
+    Expand-Archive "$d\src.zip" "$d\src"
+    $src = (Get-ChildItem "$d\src" -Directory)[0].FullName
+    # 버전은 배포된 것과 같게 둔다. 더 크면 공유 기기들이 없는 새 버전을 찾고 다음 배포도 받지 못한다
+    Get-File 'https://usb.kr/mwb/ver' "$d\ver.json"
+    (Get-Content "$d\ver.json" -Raw | ConvertFrom-Json).ver | Set-Content "$src\app.ver" -Encoding Ascii
+    Get-File 'https://usb.kr/mwb/apk' "$src\MouseWithoutBorders.apk"
+    '2/4 부품을 받는 중'
     & $uv pip install -q --no-config --python "$d\v\Scripts\python.exe" --require-hashes --only-binary :all: -r "$src\requirements.lock"; Ok '부품을 받지 못했습니다'
     '3/4 exe 를 만드는 중'
     $env:PYINSTALLER_CONFIG_DIR = "$d\pi"

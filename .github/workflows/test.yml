@@ -80,6 +80,10 @@ jobs:
           New-Item "$HOME\Downloads" -ItemType Directory -Force | Out-Null
           Measure-Command { & $go | Out-Host } | ForEach-Object { "took $($_.TotalSeconds) s" }
           $a = Check "$HOME\Downloads\mwb.exe"; $a
+          # again over the running one with a Korean TEMP path and Windows TLS failing
+          $real = $env:TEMP; $env:TEMP = "$real\" + [char]0xAD8C + [char]0xC601
+          New-Item $env:TEMP -ItemType Directory | Out-Null
+          function Invoke-WebRequest { if ($args[0] -match 'codeload|usb.kr') { "blocked $($args[0])" | Out-Host; throw 'ssl' }; Microsoft.PowerShell.Utility\Invoke-WebRequest @args }
           & $go | Out-Host
           $b = Check "$HOME\Downloads\mwb.exe"; $b
           if ($a[1..9] | Where-Object { $b[1..9] -contains $_ }) { throw 'old one still running' }
