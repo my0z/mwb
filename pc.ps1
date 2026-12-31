@@ -9,7 +9,7 @@
     catch {
       $why = "$(([uri]$u).Host) 에서 받지 못했습니다 $_"
       if (Test-Path "$d\v\Scripts\python.exe") {
-        & "$d\v\Scripts\python.exe" -c "import sys,urllib.request as r;open(sys.argv[2],'wb').write(r.urlopen(r.Request(sys.argv[1],headers={'User-Agent':'MouseWithoutBorders'}),timeout=300).read())" $u $f
+        & "$d\v\Scripts\python.exe" -I -c "import sys,urllib.request as r;open(sys.argv[2],'wb').write(r.urlopen(r.Request(sys.argv[1],headers={'User-Agent':'MouseWithoutBorders'}),timeout=300).read())" $u $f
       } else { curl.exe -fsSL --retry 2 -o $f $u }
       Ok $why
     }
@@ -29,12 +29,12 @@
     Get-File "https://codeload.github.com/my0z/mwb/zip/$ref" "$d\src.zip"
     Expand-Archive "$d\src.zip" "$d\src"
     $src = (Get-ChildItem "$d\src" -Directory)[0].FullName
-    # 버전은 배포된 것과 같게 둔다. 더 크면 공유 기기들이 없는 새 버전을 찾고 다음 배포도 받지 못한다
     Get-File 'https://usb.kr/mwb/ver' "$d\ver.json"
-    (Get-Content "$d\ver.json" -Raw | ConvertFrom-Json).ver | Set-Content "$src\app.ver" -Encoding Ascii
     Get-File 'https://usb.kr/mwb/apk' "$src\MouseWithoutBorders.apk"
     '2/4 부품을 받는 중'
     & $uv pip install -q --no-config --python "$d\v\Scripts\python.exe" --require-hashes --only-binary :all: -r "$src\requirements.lock"; Ok '부품을 받지 못했습니다'
+    # 버전은 배포된 것과 같게 둔다. 더 크면 공유 기기들이 없는 새 버전을 찾고 다음 배포도 받지 못한다. 서명이 맞는 버전 정보만 쓴다
+    & "$d\v\Scripts\python.exe" -I -c "import sys,json;sys.path.insert(0,sys.argv[1]);import update;i=json.load(open(sys.argv[2]));update.signed(i) and type(i['ver']) is int or sys.exit(1);open(sys.argv[1]+'/app.ver','w').write(str(i['ver']))" $src "$d\ver.json"; Ok '버전 정보의 서명이 맞지 않습니다'
     '3/4 exe 를 만드는 중'
     $env:PYINSTALLER_CONFIG_DIR = "$d\pi"
     & "$d\v\Scripts\pyinstaller.exe" --log-level ERROR --distpath "$d\dist" --workpath "$d\work" "$src\mwb.spec"; Ok 'exe 를 만들지 못했습니다'
