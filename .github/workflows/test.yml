@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - shell: powershell
+      - shell: powershell  # 이 셸은 여기 적힌 한글을 읽지 못해 영문만 쓴다. 처음 설치와 켜져 있는 것 바꾸기를 본다
         run: |
           $ErrorActionPreference = 'Stop'
           function Check($n) {
@@ -73,16 +73,16 @@ jobs:
             $p = @(Get-Process | Where-Object Path -eq $n)
             $c = Get-Content "$HOME\.mwb-launcher.json" -Raw -Encoding UTF8 | ConvertFrom-Json
             "$n $($p.Count) $($c.ver) $($c.exe) $((Get-Item $n).Length / 1MB) MB"
-            if (!$p -or $c.exe -ne $n -or !$c.ver -or (Test-Path "$env:TEMP\mwb-pc")) { throw '바뀌지 않았다' }
+            if (!$p -or $c.exe -ne $n -or !$c.ver -or (Test-Path "$env:TEMP\mwb-pc")) { throw 'not replaced' }
             $p.Id
           }
           $go = { Get-Content pc.ps1 -Raw -Encoding UTF8 | Invoke-Expression }
           New-Item "$HOME\Downloads" -ItemType Directory -Force | Out-Null
-          Measure-Command { & $go | Out-Host } | ForEach-Object { "처음 $($_.TotalSeconds) 초" }
+          Measure-Command { & $go | Out-Host } | ForEach-Object { "took $($_.TotalSeconds) s" }
           $a = Check "$HOME\Downloads\mwb.exe"; $a
-          & $go | Out-Host  # 켜져 있는 것을 바꾼다
+          & $go | Out-Host
           $b = Check "$HOME\Downloads\mwb.exe"; $b
-          if ($a[1..9] | Where-Object { $b[1..9] -contains $_ }) { throw '옛 프로그램이 남아 있다' }
+          if ($a[1..9] | Where-Object { $b[1..9] -contains $_ }) { throw 'old one still running' }
   phone:  # 진짜 안드로이드에서 자동 업데이트를 돌려 본다
     needs: apk
     runs-on: ubuntu-latest
