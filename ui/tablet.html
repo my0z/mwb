@@ -124,6 +124,8 @@ function gotClip(text){
 $('#sendclip').onclick=()=>{const t=$('#clip').value;if(t&&ws)send({t:'clip',text:t})};
 $('#fs').onclick=()=>document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
 setInterval(()=>{if(ws&&ws.readyState===1&&Date.now()-seen>9000)ws.close()},3000);
+let wide=innerWidth;
+addEventListener('resize',()=>{if(innerWidth!==wide){wide=innerWidth;send({t:'size',w:innerWidth,h:innerHeight})}});  // 높이만 바뀐 것은 화면 키보드라서 알리지 않는다
 addEventListener('online',()=>{if(hold){tries=0;connect()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&hold)connect()});
 function power(){navigator.getBattery&&navigator.getBattery().then(b=>{(b.onlevelchange=b.onchargingchange=()=>send({t:'bat',p:Math.round(b.level*100),c:b.charging}))()})}

@@ -17,7 +17,7 @@ async def nothing(*a):
     pass
 
 
-hub = types.SimpleNamespace(forward=forward, near=lambda: None, nigh=0, edge=nothing, clip=nothing, clip_image=nothing, uncopied=nothing, copied=nothing, switch_index=nothing, host="pc", active="pc", cf=None)
+hub = types.SimpleNamespace(forward=forward, near=lambda: None, nigh=0, edge=nothing, clip=nothing, clip_image=nothing, resized=nothing, uncopied=nothing, copied=nothing, switch_index=nothing, host="pc", active="pc", cf=None)
 h = host.Host(hub, loop, root)
 if sys.platform == "win32":
     import ctypes

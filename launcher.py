@@ -391,10 +391,14 @@ def host_mode():
             bat = hub.bat.get(n)
             if bat:  # 왼쪽 위에 배터리 그림과 퍼센트를 그린다
                 c, bx, by = "white" if act else "#d13438" if bat[0] <= 15 and not bat[1] else "#22a35a" if bat[1] else INK, l + 6, t + 5
-                cv.create_rectangle(bx, by, bx + 18, by + 10, outline=c)
-                cv.create_rectangle(bx + 18, by + 3, bx + 20, by + 7, outline=c, fill=c)
-                cv.create_rectangle(bx + 2, by + 2, bx + 2 + 14 * bat[0] / 100, by + 8, width=0, fill=c)
-                cv.create_text(bx + 24, by + 5, anchor="w", font=("Malgun Gothic", 8), fill=c, text=f"{bat[0]}%" + ("⚡" if bat[1] else ""))
+                if r - l > 70 * px:  # 세운 폰처럼 좁은 상자에는 퍼센트만 쓴다
+                    cv.create_rectangle(bx, by, bx + 18, by + 10, outline=c)
+                    cv.create_rectangle(bx + 18, by + 3, bx + 20, by + 7, outline=c, fill=c)
+                    cv.create_rectangle(bx + 2, by + 2, bx + 2 + 14 * bat[0] / 100, by + 8, width=0, fill=c)
+                    bx += 24
+                else:
+                    bx -= 4
+                cv.create_text(bx, by + 5, anchor="w", font=("Malgun Gothic", 8), fill=c, text=f"{bat[0]}%" + ("⚡" if bat[1] else ""))
             t += (14 * px if bat else 0)  # 이름과 단추는 배터리 줄 아래에만 놓는다
             ids = [cv.create_text((l + r) / 2, 0, anchor="n", font=(*SF, "bold"), width=max(30, r - l - 16), justify="center", text=name,
                                   fill="white" if act else INK if on else DIM)]
@@ -550,7 +554,7 @@ def host_mode():
 
     send = card(right, "파일 보내기")
     conf = card(right, "설정")
-    for k, t in (("clipboard", "클립보드 공유"), ("edge", "화면 가장자리로 마우스를 옮겨 전환"), ("wrap", "왼쪽 끝과 오른쪽 끝을 이어 붙이기"), ("sleep", "폰이 나가면 공유 기기 재우기"), ("wake", "이 컴퓨터가 켜지면 공유 기기도 켜기")):
+    for k, t in (("auto", "화면 크기와 가로세로를 자동으로 맞추기"), ("clipboard", "클립보드 공유"), ("edge", "화면 가장자리로 마우스를 옮겨 전환"), ("wrap", "왼쪽 끝과 오른쪽 끝을 이어 붙이기"), ("sleep", "폰이 나가면 공유 기기 재우기"), ("wake", "이 컴퓨터가 켜지면 공유 기기도 켜기")):
         v = tk.BooleanVar(value=hub.set[k])
         tk.Checkbutton(conf, text=t, variable=v, command=lambda k=k, v=v: run(hub.set_option(k, v.get()))).pack(anchor="w")
     bv = tk.BooleanVar(value=hub.set["bt"])
@@ -819,7 +823,8 @@ def connect(ip, key, st, btn, link, need, found, files):
         st.config(text="다시 연결하는 중")
         return
     state = {}
-    client.SCREEN = (root.winfo_screenwidth(), root.winfo_screenheight())
+    if sys.platform != "win32":  # 윈도는 접속 스레드가 화면 크기를 직접 묻는다
+        client.SCREEN = (root.winfo_screenwidth(), root.winfo_screenheight())
     a = argparse.Namespace(host=ip, key=key, port=24800, name=socket.gethostname(), tls=True, status=say, state=state)
     a.on_file = lambda p: files.put(f"받은 파일 {p.name}\n{server.INBOX}")
     a.on_note = files.put

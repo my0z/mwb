@@ -16,7 +16,7 @@ class Inj:
     release_all = lambda self: None
 
 
-sys.modules["inputlib"] = types.SimpleNamespace(leaving=lambda *a: True, near=lambda: None, Injector=Inj, edge_side=lambda x, y, w, h: None, enter_xy=lambda *a: (5, 5), fine_timer=lambda on: None, held=lambda: False, unclip=lambda: None, trapped=lambda: None, blocked=lambda: None)
+sys.modules["inputlib"] = types.SimpleNamespace(long_mm=lambda: 0, screen=lambda: (1000, 1000), leaving=lambda *a: True, near=lambda: None, Injector=Inj, edge_side=lambda x, y, w, h: None, enter_xy=lambda *a: (5, 5), fine_timer=lambda on: None, held=lambda: False, unclip=lambda: None, trapped=lambda: None, blocked=lambda: None)
 sys.modules["pynput"] = types.SimpleNamespace(keyboard=types.SimpleNamespace(Key=str))
 import pyperclip
 
@@ -45,9 +45,9 @@ def host_side():
     """호스트 화면 쪽. 메시지 하나가 실패해도 감시가 이어지고 같은 글을 다시 복사해도 나간다"""
     sent, again = [], []
     hub = types.SimpleNamespace(host="host", active="pad", cf=None, clip=lambda s, t: sent.append(t), clip_image=lambda s, b: sent.append("이미지"), uncopied=lambda s: None)
-    root = types.SimpleNamespace(after=lambda ms, f: again.append(f))
+    root = types.SimpleNamespace(after=lambda ms, f: again.append(f), winfo_screenwidth=lambda: 1000, winfo_screenheight=lambda: 1000)
     h = host.Host.__new__(host.Host)
-    h.__dict__.update(hub=hub, root=root, q=queue.Queue(), cw=clipimg.Watch(), local=False, odd=0.0, down=set(), sure=False, clip="", img=None, mine=[], last_clip=0.0, delay=10, cool=0, go=lambda c: None, toast=lambda t, ms: None)
+    h.__dict__.update(hub=hub, root=root, q=queue.Queue(), cw=clipimg.Watch(), local=False, odd=0.0, down=set(), sure=False, clip="", img=None, mine=[], last_clip=0.0, delay=10, cool=0, told=(1000, 1000), go=lambda c: None, toast=lambda t, ms: None)
     broken[0] = True
     h.q.put({"t": "clip", "text": "못 씀"})
     try:

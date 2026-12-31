@@ -76,6 +76,24 @@ def unclip():
         ctypes.windll.user32.ClipCursor(None)
 
 
+def screen():
+    """윈도 주 화면의 지금 (가로 세로). 화면을 돌리거나 해상도를 바꾸면 바로 달라진다"""
+    u = ctypes.windll.user32
+    return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+
+
+def long_mm():
+    """주 화면 긴 쪽의 길이 (밀리미터). 모르면 0 이다"""
+    if sys.platform != "win32":
+        return 0
+    u, g = ctypes.windll.user32, ctypes.windll.gdi32
+    u.GetDC.restype = ctypes.c_void_p
+    dc = ctypes.c_void_p(u.GetDC(None))
+    mm = max(g.GetDeviceCaps(dc, 4), g.GetDeviceCaps(dc, 6))  # HORZSIZE 와 VERTSIZE
+    u.ReleaseDC(None, dc)
+    return mm
+
+
 def admin():
     return sys.platform == "win32" and bool(ctypes.windll.shell32.IsUserAnAdmin())
 

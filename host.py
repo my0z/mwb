@@ -1,11 +1,11 @@
 """호스트 화면 캡처. 다른 기기로 넘어가면 투명한 전체 화면 창이 입력을 가로채 전달한다."""
-import asyncio, queue, secrets, threading, time
+import asyncio, queue, secrets, sys, threading, time
 import tkinter as tk
 import pyperclip
 import media
 from pynput import keyboard
 import client, clipimg, folder
-from inputlib import Injector, blocked, edge_side, enter_xy, fine_timer, held, leaving, trapped, unclip
+from inputlib import Injector, blocked, edge_side, enter_xy, fine_timer, held, leaving, long_mm, screen, trapped, unclip
 
 
 MODS = {"ctrl", "ctrl_l", "ctrl_r", "alt", "alt_l", "alt_r", "alt_gr"}
@@ -24,6 +24,7 @@ class Host:
         self.W, self.H = r.winfo_screenwidth(), r.winfo_screenheight()
         self.c = (self.W // 2, self.H // 2)
         self.cw, self.last_clip, self.img, self.delay, self.mine = clipimg.Watch(), 0.0, None, 10, []
+        self.told = None  # 배치에 알려 준 화면 크기
         self.side, self.was = None, (0, 0)  # 들어온 가장자리와 지난번 포인터 자리
         self.local, self.cool, self.clip = True, 0.0, client.paste()
         self.down, self.sure = set(), False  # 다른 기기에 누른 채로 있는 단추와 윈도도 눌렸다고 답한 적이 있는지
@@ -205,7 +206,20 @@ class Host:
         finally:  # 한 번의 오류로 감시가 멈추지 않게 한다
             self.root.after(self.delay, self.tick)
 
+    def sized(self):
+        """화면을 돌리거나 해상도를 바꾸면 따라간다"""
+        w, h = screen() if sys.platform == "win32" else (self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+        if (w, h) == self.told:
+            return
+        self.told = self.W, self.H = w, h
+        self.c = self.last = (w // 2, h // 2)
+        self.ov.geometry(f"{w}x{h}+0+0")
+        self.go(self.hub.resized(self.hub.host, w, h, long_mm()))
+        if not self.local:
+            self.center()
+
     def look(self):
+        self.sized()
         while not self.q.empty():
             self.handle(self.q.get())
         if self.local == (self.hub.active == self.hub.host):

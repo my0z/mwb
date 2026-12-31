@@ -49,7 +49,7 @@ jobs:
       - run: echo 999999 > app.ver  # 배포된 것보다 커야 시험하는 exe 가 스스로 배포판으로 업데이트하지 않는다
       - run: 'pip install --require-hashes --only-binary :all: -r requirements.lock'
       - run: python test_clip.py
-      - run: foreach ($t in 'hub','update','secure','copy','link','key','host','bt') { python "test_$t.py"; if ($LASTEXITCODE) { $bad = 1 } }; exit $bad  # 파일 잠금처럼 윈도에서만 나는 고장을 잡는다
+      - run: foreach ($t in 'hub','layout','update','secure','copy','link','key','host','bt') { python "test_$t.py"; if ($LASTEXITCODE) { $bad = 1 } }; exit $bad  # 파일 잠금처럼 윈도에서만 나는 고장을 잡는다
         timeout-minutes: 5
         env:
           PYTHONUTF8: 1

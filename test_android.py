@@ -30,7 +30,7 @@ def host(ver):
     (HERE / "app.ver").write_text(str(ver))
     pathlib.Path(home, "phone").unlink(missing_ok=True)  # 앞 호스트가 남긴 기록을 지금 붙은 것으로 읽지 않는다
     code = """
-import server, time, sys, os, asyncio
+import server, time, sys, os, asyncio, json
 hub, loop, _ = server.start(name='host')
 hub.main = 'other'
 hub.host_cb = lambda m: open(sys.argv[3], 'w').write(m['text']) if m['t'] == 'clip' else m['t'] == 'low' and open(sys.argv[3] + '.low', 'w').write(str(m['v']))
@@ -63,6 +63,7 @@ while 1:
         loop.call_soon_threadsafe(hub.rouse) if c == 'boot' else asyncio.run_coroutine_threadsafe(enter(c[1:]), loop) if c.startswith('!') else asyncio.run_coroutine_threadsafe(tab(int(c[1])), loop) if c.startswith('@') else asyncio.run_coroutine_threadsafe(typed(c.strip()) if c.startswith('^') else hub.tell(c == 'home'), loop)
     p = hub.peers.get('phone')
     open(sys.argv[1], 'w').write(str(p.ver if p else 0))
+    open(sys.argv[1] + '.size', 'w').write(json.dumps(hub.size.get('phone')))
     time.sleep(.5)
 """
     return subprocess.Popen([sys.executable, "-c", code, home + "/phone", home + "/cmd", home + "/clip"], cwd=HERE, env={**os.environ, "HOME": home})
@@ -227,6 +228,13 @@ def sleep_and_wake():
         assert f"{PKG}.CHECK" in sh("dumpsys alarm"), "잠든 사이 다시 붙을 알람이 없다"
         sh("dumpsys battery reset")
         print("배터리 알림 됨", flush=True)
+        for turn, tall in (1, False), (0, True):
+            sh(f"settings put system accelerometer_rotation 0; settings put system user_rotation {turn}; am start -n {PKG}/.MainActivity")
+            end = time.time() + 40
+            while not (s := json.loads(pathlib.Path(home, "phone.size").read_text() or "null")) or (s[0] < s[1]) != tall:
+                assert time.time() < end, ("화면을 돌렸는데 배치가 따라오지 않았다", turn, s, sh("wm size; dumpsys window | grep -m3 -i mCurrentRotation"))
+                time.sleep(1)
+            print("화면 돌리기" if turn else "화면 되돌리기", s, flush=True)
     finally:
         p.terminate()
         p.wait(10)

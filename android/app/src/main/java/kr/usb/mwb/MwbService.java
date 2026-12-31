@@ -171,6 +171,26 @@ public class MwbService extends AccessibilityService {
         sh = r.height();
     }
 
+    private String told = "";  // 호스트에 마지막으로 알린 화면
+
+    // 화면의 픽셀 수와 긴 쪽 길이(밀리미터)를 적는다
+    private JSONObject size(JSONObject o) throws Exception {
+        DisplayMetrics m = new DisplayMetrics();
+        wm.getDefaultDisplay().getRealMetrics(m);
+        told = sw + "x" + sh;
+        return o.put("w", sw).put("h", sh).put("mm", Math.round(25.4f * Math.max(m.widthPixels / Math.max(m.xdpi, 1), m.heightPixels / Math.max(m.ydpi, 1))));
+    }
+
+    // 눕히거나 세우거나 접으면 배치도 따라가게 알린다
+    private void turned() {
+        measure();
+        if (told.equals(sw + "x" + sh)) return;
+        try {
+            say(size(new JSONObject().put("t", "size")));
+        } catch (Exception ignored) {
+        }
+    }
+
     private int W() { return sw; }
     private int H() { return sh; }
 
@@ -216,6 +236,7 @@ public class MwbService extends AccessibilityService {
         ui.postDelayed(new Runnable() {  // 6초 동안 아무 소식이 없으면 끊긴 것으로 보고 즉시 다시 붙는다
             public void run() {
                 if (want && up && System.currentTimeMillis() - seen > 6000 && ws != null) ws.cancel();
+                if (up) turned();
                 if (up && System.currentTimeMillis() - batAt > 10000) battery();
                 if (up && bt && !active && ++onBt % 30 == 0) {  // 와이파이가 되는데도 블루투스에 남아 있지 않게 한다
                     Network n = ((ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetwork();
@@ -491,8 +512,8 @@ public class MwbService extends AccessibilityService {
                     badKey = false;
                     b = Box.session(k, me, d.optString("n"), d.optString("p"));
                     JSONObject o = new JSONObject();
-                    o.put("t", "hello").put("share", !fp[0].isEmpty()).put("files", !fp[0].isEmpty() && Build.VERSION.SDK_INT >= 29).put("name", name).put("kind", "tablet").put("ko", true).put("phone", getResources().getConfiguration().smallestScreenWidthDp < 600).put("w", W()).put("h", H()).put("ver", getPackageManager().getPackageInfo(getPackageName(), 0).versionCode);
-                    s.send(okio.ByteString.of(b.seal(o.toString().getBytes("UTF-8"))));
+                    o.put("t", "hello").put("share", !fp[0].isEmpty()).put("files", !fp[0].isEmpty() && Build.VERSION.SDK_INT >= 29).put("name", name).put("kind", "tablet").put("ko", true).put("phone", getResources().getConfiguration().smallestScreenWidthDp < 600).put("ver", getPackageManager().getPackageInfo(getPackageName(), 0).versionCode);
+                    s.send(okio.ByteString.of(b.seal(size(o).toString().getBytes("UTF-8"))));
                     final Box ready = b;
                     ui.post(() -> { if (s == ws) { box = ready; pin = fp[0]; } });
                 } catch (Exception e) {

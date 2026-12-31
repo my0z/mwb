@@ -349,7 +349,7 @@ def make_app(hub):
             ver = str(d.get("ver", 0))
             if safe and key != hub.key:  # 인사를 나누는 사이 새 키로 바뀌었으면 옛 키로 들이지 않는다 join 까지 기다리는 곳이 없어야 한다
                 return ws
-            peer = Peer(out, d.get("kind", "pc"), d.get("w", 0), d.get("h", 0), d.get("phone") is True, int(ver) if ver.isdecimal() else 0, safe, bound and d.get("fetch") is True, bound and d.get("files") is True, bound and d.get("share") is True, d.get("ko") is True)
+            peer = Peer(out, d.get("kind", "pc"), d.get("w", 0), d.get("h", 0), d.get("phone") is True, int(ver) if ver.isdecimal() else 0, safe, bound and d.get("fetch") is True, bound and d.get("files") is True, bound and d.get("share") is True, d.get("ko") is True, d.get("mm", 0))
             peer.ip = req.remote or ""
             mac = str(d.get("mac", "")).lower()
             if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
@@ -370,6 +370,8 @@ def make_app(hub):
                     d = out.read(m.data) if safe else json.loads(m.data)
                     if d["t"] == "edge":
                         await hub.edge(name, d["side"], float(d.get("p", d.get("y", 0.5))))  # y 는 옛 클라이언트용
+                    elif d["t"] == "size" and hub.peers.get(name) is peer:
+                        await hub.resized(name, d["w"], d["h"], d.get("mm", 0))
                     elif d["t"] == "bat" and hub.peers.get(name) is peer:
                         await hub.battery(name, (min(100, max(0, int(d["p"]))), d.get("c") is True))
                     elif d["t"] == "clip":
@@ -492,6 +494,8 @@ def start(port=24800, name=None):
     hub.speeds = {n: float(v) for n, v in conf.get("speeds", {}).items()}
     hub.wheels = {n: float(v) for n, v in conf.get("wheels", {}).items()}
     hub.size = {n: tuple(v) for n, v in conf.get("size", {}).items()}
+    hub.base = {n: tuple(v) for n, v in conf.get("base", {}).items() if n in hub.pos}
+    hub.hand = {n: tuple(v) for n, v in conf.get("hand", {}).items()}
     hub.vers = {n: v for n, v in conf.get("vers", {}).items() if type(v) is int}  # 호스트를 다시 켜도 꺼진 기기의 마지막 버전을 안다
     hub.latest = hub.vers[hub.host] = update.own_ver()
     hub.macs = {n: m for n, m in conf.get("macs", {}).items() if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", str(m))}
@@ -504,7 +508,7 @@ def start(port=24800, name=None):
     hub.meta = {"ip": lan_ip(), "port": port, "tls": port + 2}
 
     def save():
-        write_json(CONF, {"key": hub.key, "pos": hub.pos, "set": hub.set, "speeds": hub.speeds, "wheels": hub.wheels, "size": hub.size, "macs": hub.macs, "vers": hub.vers, "main": hub.main,
+        write_json(CONF, {"key": hub.key, "pos": hub.pos, "set": hub.set, "speeds": hub.speeds, "wheels": hub.wheels, "size": hub.size, "base": hub.base, "hand": hub.hand, "macs": hub.macs, "vers": hub.vers, "main": hub.main,
                           "secured": sorted(hub.secured), "legacy_until": hub.legacy_until})
 
     hub.on_change = save

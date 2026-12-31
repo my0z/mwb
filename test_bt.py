@@ -11,7 +11,7 @@ class Inj:
     release_all = lambda self: None
 
 
-sys.modules["inputlib"] = types.SimpleNamespace(leaving=lambda *a: True, near=lambda: None, trapped=lambda: None, blocked=lambda: None, Injector=Inj, edge_side=lambda *a: None, enter_xy=lambda *a: (5, 5))
+sys.modules["inputlib"] = types.SimpleNamespace(long_mm=lambda: 0, screen=None, leaving=lambda *a: True, near=lambda: None, trapped=lambda: None, blocked=lambda: None, Injector=Inj, edge_side=lambda *a: None, enter_xy=lambda *a: (5, 5))
 import pyperclip
 
 pyperclip.paste, pyperclip.copy = lambda: "", lambda t: None

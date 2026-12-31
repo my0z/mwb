@@ -8,7 +8,7 @@ class Inj:
     release_all = lambda self: None
 
 
-sys.modules["inputlib"] = types.SimpleNamespace(leaving=lambda *a: True, near=lambda: None, trapped=lambda: None, blocked=lambda: None, Injector=Inj, edge_side=lambda *a: None, enter_xy=lambda *a: (5, 5))
+sys.modules["inputlib"] = types.SimpleNamespace(long_mm=lambda: 0, screen=None, leaving=lambda *a: True, near=lambda: None, trapped=lambda: None, blocked=lambda: None, Injector=Inj, edge_side=lambda *a: None, enter_xy=lambda *a: (5, 5))
 import pyperclip
 
 pyperclip.paste, pyperclip.copy = lambda: "", lambda t: None
@@ -84,6 +84,10 @@ async def main():
     threading.Thread(target=pc, daemon=True).start()
     while "pc" not in hub.peers:
         await asyncio.sleep(0.05)
+    wide = hub.size["pc"]
+    client.SCREEN = (1000, 2000)  # 화면을 세우면 다시 붙지 않고도 배치가 따라온다
+    await asyncio.sleep(1)
+    assert hub.size["pc"][0] < hub.size["pc"][1] and hub.size["pc"] != wide, (wide, hub.size)
     for i in range(4):  # 2.5초씩 멈칫한다
         await asyncio.sleep(1.3)
         flow.clear()

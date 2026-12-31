@@ -3,7 +3,7 @@ import argparse, asyncio, os, pathlib, ssl, sys, tempfile, time, types, zipfile
 import aiohttp, yarl
 from aiohttp import web
 
-sys.modules.setdefault("inputlib", types.SimpleNamespace(leaving=lambda *a: True, near=lambda: None, trapped=lambda: None, blocked=lambda: None, Injector=None, edge_side=None, enter_xy=None))  # 화면 없는 곳에서도 돌게 한다
+sys.modules.setdefault("inputlib", types.SimpleNamespace(long_mm=lambda: 0, screen=None, leaving=lambda *a: True, near=lambda: None, trapped=lambda: None, blocked=lambda: None, Injector=None, edge_side=None, enter_xy=None))  # 화면 없는 곳에서도 돌게 한다
 import client, folder, secure, server
 from hub import Hub
 

@@ -1,5 +1,5 @@
 import asyncio, base64, json, os, pathlib, secrets, socket, subprocess, sys, time, urllib.parse
-import bt, folder, hangul
+import bt, folder, hangul, layout
 
 D = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 DEAD = 0.04  # 전체 배치의 바깥 가장자리 양 끝 모서리 근처에서는 전환하지 않는다 창 닫기나 시작 버튼을 누르다 넘어가는 것을 막는다
@@ -35,7 +35,8 @@ def magic(macs, ip):
 class Peer:
     ip, beat = "", None
 
-    def __init__(self, ws, kind="pc", w=0, h=0, phone=False, ver=0, secure=False, fetch=False, files=False, share=False, ko=False):
+    def __init__(self, ws, kind="pc", w=0, h=0, phone=False, ver=0, secure=False, fetch=False, files=False, share=False, ko=False, mm=0):
+        self.mm = mm  # 화면 긴 쪽의 길이 (밀리미터)
         self.ko, self.jamo = ko, ""  # 한글을 모아 보내야 하는 기기인지와 지금 모으는 자모
         self.ws, self.kind, self.w, self.h, self.phone, self.ver, self.secure, self.fetch, self.files, self.share = ws, kind, w, h, phone, ver, secure, fetch, files, share
         self.told = None  # 마지막으로 알려 준 기기 이름 목록
@@ -54,8 +55,11 @@ class Hub:
         for n, p in (pos or {}).items():
             if n != host:
                 self.pos[n] = tuple(p)
+        self.seen = {}  # 기기가 알려 온 화면 (가로칸 세로칸 가로가 긴지)
+        self.hand = {}  # 자동으로 맞추는 중에 사용자가 손으로 정한 크기 (가로칸 세로칸 그때 가로가 길었는지)
+        self.base = {}  # 사용자가 마지막으로 놓은 배치 (x y 가로 세로) 크기가 바뀌면 여기서 다시 셈한다
         self.active = host
-        self.set = {"clipboard": True, "edge": True, "wrap": False, "sleep": True, "wake": True, "bt": True, **(settings or {})}
+        self.set = {"auto": True, "clipboard": True, "edge": True, "wrap": False, "sleep": True, "wake": True, "bt": True, **(settings or {})}
         self.admins = set()
         self.speeds, self.wheels = {}, {}  # 기기별 포인터 속도와 휠 속도 배율
         self.macs = {}  # 기기별 맥 주소 꺼진 기기를 깨우는 데 쓴다
@@ -126,9 +130,10 @@ class Hub:
 
     def free_cell(self):
         # 기기 크기와 상관없이 이미 덮인 칸을 피해 호스트에서 가까운 빈 칸을 찾는다
+        # 자동으로 맞추는 중이면 커지기 전의 배치에서 찾아야 처음 붙은 기기가 오른쪽에 놓인다
         taken = set()
         for n in self.pos:
-            (x, w), (y, h) = self.span(n, 0), self.span(n, 1)
+            x, y, w, h = self.set["auto"] and self.base.get(n) or (*self.pos[n], *self.size.get(n, (1, 1)))
             for i in range(int(x // 1), int(-(-(x + w) // 1))):
                 for j in range(int(y // 1), int(-(-(y + h) // 1))):
                     taken.add((i, j))
@@ -411,6 +416,9 @@ class Hub:
         self.peers[name] = peer
         if name not in self.pos:
             self.pos[name] = self.free_cell()
+            self.base.pop(name, None)
+        self.see(name, peer.w, peer.h, peer.mm)
+        self.fit()
         if peer.secure:
             self.secured.add(name)
         if old:
@@ -522,6 +530,42 @@ class Hub:
         """새 기기 연결을 2분 동안 다섯 번까지 받는다"""
         self.pair_until, self.pair_tries = time.time() + 120, 5
 
+    def see(self, name, w, h, mm=0):
+        """기기의 화면 크기와 방향을 적고 배치에 맞춘다. 바뀐 것이 있으면 참이다"""
+        p = self.peers.get(name)
+        c = layout.cells(w, h, mm, p.kind if p else "pc", bool(p and p.phone))
+        if not c or self.seen.get(name) == c or name not in self.pos:
+            return False
+        self.seen[name] = c
+        return self.fit()
+
+    def fit(self):
+        """알려 온 화면대로 크기를 바꾸고 서로 붙어 있던 기기들을 다시 붙인다"""
+        if not self.set["auto"]:
+            return False
+        was = dict(self.pos), dict(self.size)
+        for n in self.pos:
+            self.base.setdefault(n, (*self.pos[n], *self.size.get(n, (1, 1))))
+            if n in self.seen:
+                w, h, wide = self.seen[n]
+                if n in self.hand:
+                    w, h, then = self.hand[n]
+                    if then != wide:  # 손으로 정한 크기도 눕히거나 세우면 따라 돈다
+                        w, h = h, w
+                self.size[n] = (w, h)
+        self.pos.update(layout.settle({n: self.base[n] for n in self.pos}, {n: self.size.get(n, (1, 1)) for n in self.pos}, self.host))
+        return was != (self.pos, self.size)
+
+    def keep(self):
+        """지금 보이는 배치를 사용자가 놓은 배치로 삼는다"""
+        self.base = {n: (*self.pos[n], *self.size.get(n, (1, 1))) for n in self.pos}
+
+    async def resized(self, name, w, h, mm=0):
+        """화면이 돌아가거나 해상도가 바뀌었다"""
+        if self.see(name, w, h, mm):
+            self.on_change()
+            await self.push()
+
     async def set_rect(self, name, x, y, w=None, h=None):
         """위치와 크기를 바꾼다 0.25칸 단위이고 다른 기기와 겹쳐도 된다"""
         if name not in self.pos:
@@ -532,6 +576,9 @@ class Hub:
         h = min(8.0, max(0.25, sn(h0 if h is None else h)))
         self.pos[name] = (sn(x), sn(y))
         self.size[name] = (w, h)
+        if self.set["auto"] and (w, h) != (w0, h0):
+            self.hand[name] = (w, h, self.seen[name][2] if name in self.seen else w >= h)
+        self.keep()
         self.on_change()
         await self.push()
 
@@ -567,7 +614,9 @@ class Hub:
         """접속 중이 아닌 기기를 배치에서 지운다 (호스트는 지울 수 없다)"""
         if name != self.host and not self.online(name) and name in self.pos:
             del self.pos[name]
-            self.size.pop(name, None)
+            for d in self.size, self.seen, self.hand:
+                d.pop(name, None)
+            self.keep()
             self.speeds.pop(name, None)
             self.wheels.pop(name, None)
             self.secured.discard(name)
@@ -581,5 +630,9 @@ class Hub:
     async def set_option(self, k, v):
         if k in self.set:
             self.set[k] = bool(v)
+            if k == "auto" and v:  # 다시 켜면 손으로 정한 크기도 버리고 새로 맞춘다
+                self.hand.clear()
+                self.keep()
+                self.fit()
             self.on_change()
             await self.push()

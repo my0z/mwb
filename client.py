@@ -1,5 +1,5 @@
 """다른 컴퓨터에서 실행하는 에이전트. python client.py --host 192.168.0.10 --key 보안키"""
-import argparse, asyncio, copy, hashlib, hmac, ipaddress, json, os, socket, threading, time
+import argparse, asyncio, copy, hashlib, hmac, ipaddress, json, os, socket, sys, threading, time
 import aiohttp
 import yarl
 import folder, secure
@@ -7,6 +7,7 @@ import server
 import update
 import pyperclip
 import clipimg
+import inputlib
 import media
 from inputlib import Injector, edge_side, enter_xy, leaving, near, blocked, trapped
 
@@ -96,14 +97,18 @@ SCREEN = None  # 런처가 미리 채운다 (스레드에서는 tkinter를 쓸 �
 
 
 def screen():
+    global SCREEN
     if SCREEN:
         return SCREEN
+    if sys.platform == "win32":
+        return inputlib.screen()
     import tkinter
     r = tkinter.Tk()
     r.withdraw()
     w, h = r.winfo_screenwidth(), r.winfo_screenheight()
     r.destroy()
-    return w, h
+    SCREEN = w, h
+    return SCREEN
 
 
 class Denied(Exception):
@@ -270,7 +275,7 @@ async def run(a):
             nodelay(raw)
             ws = await shake(raw, a)
             st["seen"] = time.time()
-            await ws.send_json({"t": "hello", "name": a.name, "kind": "pc", "w": W, "h": H, "mac": server.my_mac(), "ver": update.own_ver(), "fetch": bool(a.fp), "files": bool(a.fp), "share": bool(a.fp)})
+            await ws.send_json({"t": "hello", "name": a.name, "kind": "pc", "w": W, "h": H, "mm": inputlib.long_mm(), "mac": server.my_mac(), "ver": update.own_ver(), "fetch": bool(a.fp), "files": bool(a.fp), "share": bool(a.fp)})
 
             cw = clipimg.Watch()
 
@@ -322,6 +327,7 @@ async def run(a):
             came = asyncio.Event()
 
             async def watch():
+                nonlocal W, H
                 last_clip, bat, bat_at = 0.0, None, 0.0
                 while True:
                     # 조작 중이 아닐 때는 천천히 깨어나 자원을 아낀다
@@ -347,6 +353,9 @@ async def run(a):
                             getattr(a, "on_note", status)(f"포인터가 작은 네모에 갇혀서 풀었습니다\n그때 맨 앞에 있던 창: {who}")
                         if who := blocked():
                             getattr(a, "on_note", status)(f"관리자 권한 창에서는 마우스와 키보드가 제대로 듣지 않습니다\n{who}\n설정에서 관리자 권한으로 켜기를 누르세요")
+                        if screen() != (W, H):  # 화면을 돌리거나 해상도를 바꿨다
+                            W, H = screen()
+                            await ws.send_json({"t": "size", "w": W, "h": H, "mm": inputlib.long_mm()})
                         if now - bat_at > 10:
                             bat_at, b = now, media.battery()
                             if b and b != bat:
